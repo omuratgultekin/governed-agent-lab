@@ -35,7 +35,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path == "/healthz":
-            self._send(200, {"status": "up", "hardrag_configured": bool(os.environ.get("HARDRAG_URL")), "model_configured": bool(os.environ.get("MODEL_URL"))})
+            self._send(200, {"status": "up", "hardrag_configured": bool(os.environ.get("HARDRAG_URL")), "nemo_configured": bool(os.environ.get("NEMO_URL")), "inference_provider": os.environ.get("INFERENCE_PROVIDER", "openai-compatible" if os.environ.get("MODEL_URL") else "demo")})
         else:
             self._send(404, {"reason": "not_found"})
 
@@ -60,8 +60,13 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     keys = configured_keys()
-    if os.environ.get("MODEL_URL") and not os.environ.get("HARDRAG_URL"):
-        raise ValueError("MODEL_URL requires HARDRAG_URL so real model output is validated")
+    provider = os.environ.get("INFERENCE_PROVIDER", "demo")
+    if provider not in ("demo", "nim"):
+        raise ValueError("INFERENCE_PROVIDER must be demo or nim")
+    if provider == "nim" and (not os.environ.get("NVIDIA_API_KEY") or not os.environ.get("NEMO_URL") or not os.environ.get("HARDRAG_URL") or not os.environ.get("HARDRAG_API_KEY")):
+        raise ValueError("NIM mode requires NVIDIA_API_KEY, NEMO_URL, HARDRAG_URL and HARDRAG_API_KEY")
+    if os.environ.get("MODEL_URL") and (not os.environ.get("HARDRAG_URL") or not os.environ.get("NEMO_URL")):
+        raise ValueError("MODEL_URL requires HARDRAG_URL and NEMO_URL")
     Handler.keys = keys
     Handler.agent = Agent(os.environ.get("AUDIT_PATH", "audit.jsonl"))
     host = os.environ.get("LAB_HOST", "127.0.0.1")
