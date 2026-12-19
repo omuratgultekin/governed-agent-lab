@@ -4,6 +4,32 @@
 
 A runnable, educational reference project for an AI governance solution architect portfolio. It combines **key-bound access control**, authorized retrieval, an inference boundary, optional **HardRAG** response validation, and decision audit events. All bundled documents are synthetic.
 
+## Request flow
+
+```mermaid
+sequenceDiagram
+    actor Caller
+    participant API
+    participant Policy as Access policy
+    participant Search as Authorized search
+    participant Model as Inference
+    participant HardRAG
+    participant Audit
+    Caller->>API: POST /ask + API key
+    API->>Policy: Bind key to role
+    Policy->>Search: Filter document classes
+    Search->>Model: Authorized excerpts only
+    Model-->>API: Candidate answer
+    opt HARDRAG_URL configured
+        API->>HardRAG: Query + excerpts + answer
+        HardRAG-->>API: is_valid + inference_id
+    end
+    API->>Audit: Decision metadata, no raw question
+    API-->>Caller: Answer or blocked status
+```
+
+See [architecture and trust boundaries](docs/architecture.md) for the full design and its limits.
+
 > **Status:** local demo and offline tests verified. Live HardRAG, real model inference and Kubernetes deployment are integration exercises; their runtime behavior is not claimed here. This is a portfolio lab, not a customer deployment or compliance certification.
 
 ## What you can learn
