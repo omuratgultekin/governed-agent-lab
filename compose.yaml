@@ -11,6 +11,11 @@ services:
       MODEL_URL: '${MODEL_URL:-}'
       MODEL_NAME: '${MODEL_NAME:-local-model}'
       MODEL_API_KEY: '${MODEL_API_KEY:-}'
+      INFERENCE_PROVIDER: '${INFERENCE_PROVIDER:-demo}'
+      NVIDIA_API_KEY: '${NVIDIA_API_KEY:-}'
+      NIM_MODEL: '${NIM_MODEL:-meta/llama-3.1-8b-instruct}'
+      NEMO_URL: '${NEMO_URL:-}'
+      NEMO_CONFIG_ID: '${NEMO_CONFIG_ID:-portfolio}'
     volumes:
       - lab_audit:/data
     read_only: true
