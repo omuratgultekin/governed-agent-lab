@@ -1,0 +1,21 @@
+services:
+  lab:
+    build: .
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      LAB_KEYS_JSON: '${LAB_KEYS_JSON:?Set LAB_KEYS_JSON in your shell}'
+      HARDRAG_URL: '${HARDRAG_URL:-}'
+      HARDRAG_API_KEY: '${HARDRAG_API_KEY:-}'
+      HARDRAG_TENANT: '${HARDRAG_TENANT:-portfolio-lab}'
+      MODEL_URL: '${MODEL_URL:-}'
+      MODEL_NAME: '${MODEL_NAME:-local-model}'
+      MODEL_API_KEY: '${MODEL_API_KEY:-}'
+    volumes:
+      - lab_audit:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+
+volumes:
+  lab_audit:

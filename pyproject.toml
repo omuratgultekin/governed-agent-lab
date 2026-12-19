@@ -1,0 +1,16 @@
+[project]
+name = "governed-agent-lab"
+version = "0.1.0"
+description = "A reproducible AI governance reference lab with HardRAG integration"
+requires-python = ">=3.11"
+
+[project.scripts]
+governed-agent = "governed_agent.server:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["governed_agent*"]
+
