@@ -1,0 +1,62 @@
+# Educational single-replica example. Replace Secret values and configure persistent storage before use.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: governed-agent-secrets
+type: Opaque
+stringData:
+  LAB_KEYS_JSON: '{"replace-with-a-long-random-key":"reader"}'
+  HARDRAG_API_KEY: replace-me
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: governed-agent
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: governed-agent}
+  template:
+    metadata:
+      labels: {app: governed-agent}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+      containers:
+        - name: api
+          image: governed-agent-lab:local
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 8080
+          envFrom:
+            - secretRef: {name: governed-agent-secrets}
+          env:
+            - {name: LAB_HOST, value: "0.0.0.0"}
+            - {name: AUDIT_PATH, value: "/data/audit.jsonl"}
+            # For integration, set HARDRAG_URL to a reachable service URL.
+          volumeMounts:
+            - {name: audit, mountPath: /data}
+          readinessProbe:
+            httpGet: {path: /healthz, port: 8080}
+          livenessProbe:
+            httpGet: {path: /healthz, port: 8080}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {cpu: 500m, memory: 256Mi}
+      volumes:
+        - name: audit
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: governed-agent
+spec:
+  selector: {app: governed-agent}
+  ports:
+    - {port: 8080, targetPort: 8080}
