@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from governed_agent.core import Agent, hardrag_validate, retrieve
+from governed_agent.core import Agent, hardrag_validate, nemo_check, nim_inference, retrieve
 from governed_agent.server import configured_keys, role_for_key
 
 
@@ -86,6 +86,47 @@ class CoreTests(unittest.TestCase):
     def test_bad_key_configuration_rejected(self):
         with patch.dict("os.environ", {"LAB_KEYS_JSON": '{"short":"reader"}'}):
             with self.assertRaises(ValueError): configured_keys()
+
+    def test_nemo_input_output_order_and_fail_closed(self):
+        events = []
+        def guard(messages, rail):
+            events.append(rail)
+            return {"status": "passed"}
+        def infer(*args):
+            events.append("infer")
+            return "Receipts within 30 days."
+        def validate(*args):
+            events.append("hardrag")
+            return {"is_valid": True}
+        with patch.dict("os.environ", {"NEMO_URL": "http://localhost:8001", "HARDRAG_URL": "http://localhost:8002"}):
+            result = self.agent(guard=guard, infer=infer, validator=validate).ask("When are receipts submitted?", "reader")
+        self.assertEqual(result.status, 200)
+        self.assertEqual(events, ["input", "infer", "output", "hardrag"])
+        self.assertEqual(self.records()[0]["nemo_output"], "passed")
+
+    def test_nemo_rejects_and_outage_blocks(self):
+        with patch.dict("os.environ", {"NEMO_URL": "http://localhost:8001"}):
+            blocked = self.agent(guard=lambda *args: {"status": "blocked"}, infer=lambda *args: self.fail("inference called")).ask("receipts 30 days", "reader")
+            failed = self.agent(guard=lambda *args: (_ for _ in ()).throw(OSError("down"))).ask("receipts 30 days", "reader")
+        self.assertEqual((blocked.status, blocked.body["reason"]), (403, "nemo_input_rejected"))
+        self.assertEqual((failed.status, failed.body["reason"]), (503, "dependency_failed"))
+
+    def test_nim_and_nemo_http_contracts(self):
+        class FakeResponse:
+            def __init__(self, data): self.data = json.dumps(data).encode()
+            def __enter__(self): return self
+            def __exit__(self, *args): return False
+            def read(self): return self.data
+        with patch.dict("os.environ", {"NVIDIA_API_KEY": "fake", "NEMO_URL": "http://localhost:8001"}):
+            with patch("urllib.request.urlopen", return_value=FakeResponse({"choices": [{"message": {"content": "answer"}}]})) as call:
+                self.assertEqual(nim_inference("receipts?", [{"id": "travel-01", "text": "30 days"}]), "answer")
+                request = call.call_args.args[0]
+                self.assertEqual(request.full_url, "https://integrate.api.nvidia.com/v1/chat/completions")
+                self.assertEqual(request.get_header("Authorization"), "Bearer fake")
+            with patch("urllib.request.urlopen", return_value=FakeResponse({"status": "passed", "content": "question"})) as call:
+                self.assertEqual(nemo_check([{"role": "user", "content": "question"}], "input")["status"], "passed")
+                payload = json.loads(call.call_args.args[0].data)
+                self.assertEqual(payload["guardrails"], {"config_id": "portfolio", "rail_types": ["input"]})
 
 
 if __name__ == "__main__":
