@@ -35,7 +35,7 @@ sequenceDiagram
 
 See [architecture and trust boundaries](docs/architecture.md) for the full design and its limits.
 
-> **Status:** local demo and 12 offline tests verified, including mocked NIM and NeMo HTTP contracts. Live NIM, NeMo, HardRAG and Kubernetes operation have not been measured. This is a portfolio lab, not a customer deployment or compliance certification.
+> **Status:** Ollama and NeMo ran together in OrbStack Kubernetes, and 13 offline tests passed. The live Kubernetes request returned an authorized answer. NIM and HardRAG have offline contract coverage; their live integration remains unverified. This is a portfolio lab, not a customer deployment or compliance certification.
 
 ## What you can learn
 
@@ -68,6 +68,42 @@ Run the offline suite:
 ```bash
 python3 -m unittest discover -s tests -v
 ```
+
+## Local Ollama demo
+
+With Ollama running on `127.0.0.1:11434` and `qwen3.5:4b` installed, run the lab locally.
+
+```zsh
+unset MODEL_URL NEMO_URL HARDRAG_URL
+export INFERENCE_PROVIDER=ollama
+export OLLAMA_MODEL=qwen3.5:4b
+export LAB_KEYS_JSON='{"reader-demo-key-123":"reader"}'
+python3 -m governed_agent.server
+```
+
+Use the `/ask` examples above in another terminal. The lab filters documents by role and records decisions in `audit.jsonl`. Without HardRAG, `validation.is_valid` is `null`; without NeMo, its audit fields are `null`. Model errors return 503. To connect the validators, configure their URLs and credentials as described below. Use synthetic data only.
+
+### Add NeMo with Ollama, without HardRAG
+
+NeMo 0.25 uses Python 3.11–3.13. From the repository root, with `uv` installed, start its local API in a separate terminal.
+
+```zsh
+uv venv --python 3.13 .venv-nemo
+uv pip install --python .venv-nemo/bin/python 'nemoguardrails[server]==0.25.0'
+.venv-nemo/bin/python -m governed_agent.nemo_server
+```
+
+With Ollama and the NeMo server running, start the lab in another terminal from the repository root.
+
+```zsh
+unset MODEL_URL HARDRAG_URL
+export INFERENCE_PROVIDER=ollama OLLAMA_MODEL=qwen3.5:4b
+export NEMO_URL=http://127.0.0.1:8001 NEMO_CONFIG_ID=ollama-portfolio
+export LAB_KEYS_JSON='{"reader-demo-key-123":"reader"}'
+python3 -m governed_agent.server
+```
+
+NeMo checks input and output using the local model. HardRAG remains unconfigured, so `validation.is_valid` is `null`. Self-check prompts are examples and can make mistakes. Live checks with Qwen passed a travel question and blocked an instruction override during local testing.
 
 ## Connect HardRAG
 
@@ -117,12 +153,26 @@ The endpoint must accept `messages`, `model`, and `temperature` and return `choi
 
 ## Containers and Kubernetes
 
+### OrbStack with local Ollama and NeMo
+
+Start Ollama on the Mac with `qwen3.5:4b` installed, then run from the repository root.
+
+```zsh
+docker compose -f compose.ollama.yaml up --build -d --wait
+curl -s http://127.0.0.1:8088/healthz
+curl -s http://127.0.0.1:8088/ask -H 'Content-Type: application/json' -H 'X-API-Key: reader-demo-key-123' -d '{"question":"When must travel receipts be submitted?"}'
+```
+
+The lab and NeMo run in separate containers. Both reach Ollama on the Mac through `host.docker.internal:11434`. Lab is available on port 8088 and NeMo on 8008. HardRAG is unconfigured, so the response reports `validation.is_valid: null`. This Compose file uses a public demo key and synthetic documents.
+
+View logs with `docker compose -f compose.ollama.yaml logs -f` and stop the containers with `docker compose -f compose.ollama.yaml down`. The audit volume is retained.
+
 ```bash
 export LAB_KEYS_JSON='{"reader-demo-key-123":"reader"}'
 docker compose up --build
 ```
 
-`deploy/k8s.yaml` is a learning manifest for a single local replica. It has health probes, resource limits, non-root execution and a read-only root filesystem. Its `emptyDir` audit storage is ephemeral; see [architecture and limitations](docs/architecture.md) before adapting it for real use.
+[OrbStack Kubernetes deployment](docs/kubernetes-orbstack.md) describes the Lab and NeMo pods, local image tags, port forwarding and the observed response. `deploy/k8s.yaml` is an earlier example for the demo provider. The manifests use ephemeral `emptyDir` audit storage. See [architecture and limitations](docs/architecture.md) before adapting them for real use.
 
 ## Learning path
 
@@ -136,6 +186,6 @@ See [architecture](docs/architecture.md) and [LinkedIn draft](docs/linkedin-post
 
 ## Scope and honesty
 
-This lab demonstrates an architecture and focused behavior checks. Regex filters and self-check prompts are incomplete; the local audit file is not immutable; the demo model is a fixture; and no live NIM/NeMo/HardRAG accuracy or Kubernetes operation is measured by the included tests. Add evidence before making broader claims.
+This lab demonstrates an architecture and focused behavior checks. Regex filters and self-check prompts are incomplete. The local audit file is not immutable. The included offline tests do not measure model accuracy. The Kubernetes deployment was exercised locally with Ollama and NeMo. NIM and HardRAG still need live integration evidence.
 
 MIT licensed; see [LICENSE](LICENSE).

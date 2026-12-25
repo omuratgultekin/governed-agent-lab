@@ -1,0 +1,9 @@
+FROM python:3.13-slim
+WORKDIR /app
+RUN pip install --no-cache-dir 'nemoguardrails[server]==0.25.0' && useradd --uid 10001 --create-home nemo
+COPY governed_agent/ /app/governed_agent/
+COPY nemo-config/ /app/nemo-config/
+COPY nemo-config-container/ /app/nemo-config-container/
+USER nemo
+EXPOSE 8001
+CMD ["python", "-m", "governed_agent.nemo_server"]

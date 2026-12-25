@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from governed_agent.core import Agent, hardrag_validate, nemo_check, nim_inference, retrieve
+from governed_agent.core import Agent, hardrag_validate, nemo_check, nim_inference, ollama_inference, retrieve
 from governed_agent.server import configured_keys, role_for_key
 
 
@@ -127,6 +127,22 @@ class CoreTests(unittest.TestCase):
                 self.assertEqual(nemo_check([{"role": "user", "content": "question"}], "input")["status"], "passed")
                 payload = json.loads(call.call_args.args[0].data)
                 self.assertEqual(payload["guardrails"], {"config_id": "portfolio", "rail_types": ["input"]})
+
+    def test_ollama_chat_contract(self):
+        class FakeResponse:
+            def __enter__(self): return self
+            def __exit__(self, *args): return False
+            def read(self): return b'{"message":{"content":"Receipts within 30 days."}}'
+        with patch.dict('os.environ', {'OLLAMA_MODEL': 'qwen3.5:4b'}):
+            with patch('urllib.request.urlopen', return_value=FakeResponse()) as call:
+                answer = ollama_inference('receipts?', [{'id': 'travel-01', 'text': '30 days'}])
+        request = call.call_args.args[0]
+        payload = json.loads(request.data)
+        self.assertEqual(request.full_url, 'http://127.0.0.1:11434/api/chat')
+        self.assertEqual(payload['model'], 'qwen3.5:4b')
+        self.assertFalse(payload['stream'])
+        self.assertIn('[travel-01]', payload['messages'][1]['content'])
+        self.assertEqual(answer, 'Receipts within 30 days.')
 
 
 if __name__ == "__main__":

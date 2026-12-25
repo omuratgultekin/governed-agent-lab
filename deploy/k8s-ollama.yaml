@@ -1,0 +1,125 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: governed-agent-lab
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: lab-demo-key
+  namespace: governed-agent-lab
+type: Opaque
+stringData:
+  LAB_KEYS_JSON: '{"reader-demo-key-123":"reader"}'
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nemo
+  namespace: governed-agent-lab
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: nemo}
+  template:
+    metadata:
+      labels: {app: nemo}
+    spec:
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+      containers:
+        - name: nemo
+          image: governed-agent-nemo:local
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 8001
+          env:
+            - {name: NEMO_CONFIG_PATH, value: /app/nemo-config-container}
+            - {name: NEMO_BIND_HOST, value: "0.0.0.0"}
+          readinessProbe:
+            httpGet: {path: /openapi.json, port: 8001}
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /openapi.json, port: 8001}
+            initialDelaySeconds: 60
+            periodSeconds: 20
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {cpu: "2", memory: 2Gi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: nemo
+  namespace: governed-agent-lab
+spec:
+  selector: {app: nemo}
+  ports:
+    - {port: 8001, targetPort: 8001}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: lab
+  namespace: governed-agent-lab
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: governed-agent}
+  template:
+    metadata:
+      labels: {app: governed-agent}
+    spec:
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        fsGroup: 10001
+      containers:
+        - name: lab
+          image: governed-agent-lab:local
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 8080
+          envFrom:
+            - secretRef: {name: lab-demo-key}
+          env:
+            - {name: LAB_HOST, value: "0.0.0.0"}
+            - {name: AUDIT_PATH, value: /data/audit.jsonl}
+            - {name: INFERENCE_PROVIDER, value: ollama}
+            - {name: OLLAMA_MODEL, value: "qwen3.5:4b"}
+            - {name: OLLAMA_URL, value: "http://host.docker.internal:11434"}
+            - {name: NEMO_URL, value: "http://nemo:8001"}
+            - {name: NEMO_CONFIG_ID, value: ollama-container}
+          readinessProbe:
+            httpGet: {path: /healthz, port: 8080}
+          livenessProbe:
+            httpGet: {path: /healthz, port: 8080}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {cpu: 500m, memory: 256Mi}
+          volumeMounts:
+            - {name: audit, mountPath: /data}
+      volumes:
+        - name: audit
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: lab
+  namespace: governed-agent-lab
+spec:
+  selector: {app: governed-agent}
+  ports:
+    - {port: 8080, targetPort: 8080}

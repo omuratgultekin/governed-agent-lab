@@ -1,0 +1,39 @@
+name: governed-agent-local
+services:
+  lab:
+    build: .
+    ports:
+      - "127.0.0.1:8088:8080"
+    environment:
+      LAB_KEYS_JSON: '{"reader-demo-key-123":"reader"}'
+      INFERENCE_PROVIDER: ollama
+      OLLAMA_MODEL: qwen3.5:4b
+      OLLAMA_URL: http://host.docker.internal:11434
+      NEMO_URL: http://nemo:8001
+      NEMO_CONFIG_ID: ollama-container
+    depends_on:
+      nemo:
+        condition: service_healthy
+    volumes:
+      - lab_audit:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+  nemo:
+    build:
+      context: .
+      dockerfile: Dockerfile.nemo
+    ports:
+      - "127.0.0.1:8008:8001"
+    environment:
+      NEMO_GUARDRAILS_DISABLE_CHAT_UI: "true"
+      NEMO_CONFIG_PATH: /app/nemo-config-container
+      NEMO_BIND_HOST: 0.0.0.0
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/openapi.json', timeout=5)"]
+      interval: 10s
+      timeout: 6s
+      retries: 30
+      start_period: 60s
+volumes:
+  lab_audit:

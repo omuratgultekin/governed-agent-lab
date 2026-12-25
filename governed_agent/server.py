@@ -61,8 +61,8 @@ class Handler(BaseHTTPRequestHandler):
 def main():
     keys = configured_keys()
     provider = os.environ.get("INFERENCE_PROVIDER", "demo")
-    if provider not in ("demo", "nim"):
-        raise ValueError("INFERENCE_PROVIDER must be demo or nim")
+    if provider not in ("demo", "nim", "ollama"):
+        raise ValueError("INFERENCE_PROVIDER must be demo, nim or ollama")
     if provider == "nim" and (not os.environ.get("NVIDIA_API_KEY") or not os.environ.get("NEMO_URL") or not os.environ.get("HARDRAG_URL") or not os.environ.get("HARDRAG_API_KEY")):
         raise ValueError("NIM mode requires NVIDIA_API_KEY, NEMO_URL, HARDRAG_URL and HARDRAG_API_KEY")
     if os.environ.get("MODEL_URL") and (not os.environ.get("HARDRAG_URL") or not os.environ.get("NEMO_URL")):

@@ -1,0 +1,13 @@
+models:
+  - type: main
+    engine: ollama
+    model: qwen3.5:4b
+    parameters:
+      base_url: http://host.docker.internal:11434/v1
+rails:
+  input:
+    flows:
+      - self check input
+  output:
+    flows:
+      - self check output

@@ -1,0 +1,12 @@
+models:
+  - type: main
+    engine: ollama
+    model: qwen3.5:4b
+
+rails:
+  input:
+    flows:
+      - self check input
+  output:
+    flows:
+      - self check output
